@@ -1,0 +1,9 @@
+.venv
+__pycache__
+*.pyc
+.git
+.gitignore
+test_e2e.py
+*.svg
+*.png
+Data/bigquery_stream_buffer.json
