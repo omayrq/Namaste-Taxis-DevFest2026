@@ -102,39 +102,51 @@ async def websocket_endpoint(websocket: WebSocket):
 @app.get("/demo", response_class=HTMLResponse)
 def pitch_studio_page(request: Request):
     """Unified Triple-Screen Hackathon Pitch Studio (Passenger, Driver & Admin)."""
-    return templates.TemplateResponse("pitch_studio.html", {
-        "request": request,
-        "landmarks": list(LANDMARKS.keys()),
-        "drivers": list(state.drivers.values()),
-        "google_maps_key": os.getenv("GOOGLE_MAPS_API_KEY", "")
-    })
+    return templates.TemplateResponse(
+        request=request,
+        name="pitch_studio.html",
+        context={
+            "landmarks": list(LANDMARKS.keys()),
+            "drivers": list(state.drivers.values()),
+            "google_maps_key": os.getenv("GOOGLE_MAPS_API_KEY", "")
+        }
+    )
 
 @app.get("/user", response_class=HTMLResponse)
 def user_app_page(request: Request):
     """Standalone Passenger Web App."""
-    return templates.TemplateResponse("user.html", {
-        "request": request,
-        "landmarks": list(LANDMARKS.keys()),
-        "google_maps_key": os.getenv("GOOGLE_MAPS_API_KEY", "")
-    })
+    return templates.TemplateResponse(
+        request=request,
+        name="user.html",
+        context={
+            "landmarks": list(LANDMARKS.keys()),
+            "google_maps_key": os.getenv("GOOGLE_MAPS_API_KEY", "")
+        }
+    )
 
 @app.get("/driver", response_class=HTMLResponse)
 def driver_app_page(request: Request):
     """Standalone Driver Companion App."""
-    return templates.TemplateResponse("driver.html", {
-        "request": request,
-        "drivers": list(state.drivers.values()),
-        "google_maps_key": os.getenv("GOOGLE_MAPS_API_KEY", "")
-    })
+    return templates.TemplateResponse(
+        request=request,
+        name="driver.html",
+        context={
+            "drivers": list(state.drivers.values()),
+            "google_maps_key": os.getenv("GOOGLE_MAPS_API_KEY", "")
+        }
+    )
 
 @app.get("/admin", response_class=HTMLResponse)
 def admin_panel_page(request: Request):
     """Standalone Admin Command & Dispatch Center."""
-    return templates.TemplateResponse("admin.html", {
-        "request": request,
-        "drivers": list(state.drivers.values()),
-        "google_maps_key": os.getenv("GOOGLE_MAPS_API_KEY", "")
-    })
+    return templates.TemplateResponse(
+        request=request,
+        name="admin.html",
+        context={
+            "drivers": list(state.drivers.values()),
+            "google_maps_key": os.getenv("GOOGLE_MAPS_API_KEY", "")
+        }
+    )
 
 # -------------------------------------------------------------
 # REST API Models & Endpoints
