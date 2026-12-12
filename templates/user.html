@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Namaste Taxis - Passenger App | DevFest 2026</title>
+  <!-- Tailwind CSS & Google Fonts -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <!-- Leaflet Map CSS & JS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    body { font-family: 'Plus Jakarta Sans', sans-serif; }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+    #map { height: 100%; width: 100%; border-radius: 1rem; z-index: 10; }
+    .glass { background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,0.1); }
+    .glow-blue { box-shadow: 0 0 25px rgba(59, 130, 246, 0.35); }
+    .glow-yellow { box-shadow: 0 0 25px rgba(234, 179, 8, 0.35); }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col justify-between overflow-x-hidden">
+
+  <!-- ================= SPLASH SCREEN ================= -->
+  <div id="splash-screen" class="fixed inset-0 z-50 bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 flex flex-col items-center justify-between p-8 transition-opacity duration-700">
+    <div class="flex-1 flex flex-col items-center justify-center text-center">
+      <div class="relative mb-6">
+        <div class="w-24 h-24 rounded-3xl bg-gradient-to-tr from-amber-500 via-orange-500 to-yellow-400 flex items-center justify-center shadow-2xl glow-yellow animate-bounce">
+          <span class="text-5xl">🚕</span>
+        </div>
+        <span class="absolute -top-2 -right-2 bg-blue-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full border border-slate-900">DevFest 2026</span>
+      </div>
+      <h1 class="text-4xl font-black tracking-tight text-white mb-2">Namaste Taxis</h1>
+      <p class="text-amber-400 font-semibold tracking-wider text-sm uppercase">Smart Urban Mobility Platform</p>
+      <div class="mt-4 flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-800/80 border border-slate-700 text-xs text-slate-300">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        Built with Google Cloud & Gemini AI
+      </div>
+    </div>
+
+    <!-- Developer & Version Info (As required by Problem Statement) -->
+    <div class="w-full max-w-sm bg-slate-900/80 backdrop-blur rounded-2xl p-4 border border-slate-800 text-center">
+      <div class="flex justify-between items-center text-xs text-slate-400 mb-2 pb-2 border-b border-slate-800">
+        <span>Version: <strong class="text-slate-200">v2.0.0-DevFest</strong></span>
+        <span>Developer: <strong class="text-amber-400">Omayr (@omayrq)</strong></span>
+      </div>
+      <p class="text-[11px] text-slate-400 mb-3">Google DevFest 2026 Vibe Coding Hackathon</p>
+      <button onclick="dismissSplash()" class="w-full py-2.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-bold rounded-xl text-sm shadow-lg transition">
+        Enter Passenger App &rarr;
+      </button>
+    </div>
+  </div>
+
+  <!-- ================= AUTH MODAL (Login / Register) ================= -->
+  <div id="auth-modal" class="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+    <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl">
+      <div class="flex items-center gap-3 mb-4">
+        <span class="text-3xl">🚖</span>
+        <div>
+          <h2 class="text-xl font-bold text-white">Passenger Sign In</h2>
+          <p class="text-xs text-slate-400">Quick sign-in for Namaste Taxis</p>
+        </div>
+      </div>
+      <form id="auth-form" onsubmit="handleAuth(event)" class="space-y-3">
+        <div>
+          <label class="text-xs font-semibold text-slate-300">Full Name</label>
+          <input id="auth-name" type="text" value="Arjun Mukherjee" required class="w-full mt-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-500">
+        </div>
+        <div>
+          <label class="text-xs font-semibold text-slate-300">Email Address</label>
+          <input id="auth-email" type="email" value="arjun@devfest2026.io" required class="w-full mt-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-500">
+        </div>
+        <div>
+          <label class="text-xs font-semibold text-slate-300">Mobile Number</label>
+          <input id="auth-phone" type="tel" value="+91 98300 11223" required class="w-full mt-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-500">
+        </div>
+        <button type="submit" class="w-full mt-2 py-3 bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-bold rounded-xl text-sm shadow-md hover:opacity-95">
+          Sign In & Start Booking
+        </button>
+        <button type="button" onclick="handleGoogleAuth()" class="w-full py-2.5 bg-white text-slate-800 font-semibold rounded-xl text-xs flex items-center justify-center gap-2 border hover:bg-slate-100">
+          <svg class="w-4 h-4" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/></svg>
+          Sign in with Google
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= TOP NAV BAR ================= -->
+  <header class="p-4 bg-slate-900/80 border-b border-slate-800 flex items-center justify-between sticky top-0 z-30">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-amber-500 flex items-center justify-center text-xl shadow">🚕</div>
+      <div>
+        <h1 class="font-extrabold text-base text-white leading-tight">Namaste Taxis</h1>
+        <p class="text-[10px] text-amber-400 font-medium">Passenger App • DevFest 2026</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <div class="text-right hidden sm:block">
+        <p id="user-display-name" class="text-xs font-bold text-white">Arjun Mukherjee</p>
+        <p class="text-[10px] text-emerald-400 flex items-center justify-end gap-1">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span> Live GPS Active
+        </p>
+      </div>
+      <button onclick="showAuthModal()" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-xs rounded-lg border border-slate-700">Switch User</button>
+    </div>
+  </header>
+
+  <!-- ================= MAIN APP CONTAINER ================= -->
+  <main class="flex-1 max-w-7xl w-full mx-auto p-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
+    
+    <!-- LEFT PANEL: Booking Controls & Ride State -->
+    <div class="lg:col-span-5 flex flex-col gap-4">
+      
+      <!-- Location Input Box -->
+      <div class="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl">
+        <h2 class="text-sm font-bold text-white mb-3 flex items-center gap-2">
+          <span>📍</span> Enter Trip Route
+        </h2>
+
+        <!-- Pickup -->
+        <div class="mb-3">
+          <label class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">From Location (Pickup)</label>
+          <div class="relative mt-1">
+            <span class="absolute left-3 top-2.5 text-emerald-400">🟢</span>
+            <select id="pickup-select" onchange="calculateFare()" class="w-full bg-slate-800 border border-slate-700 rounded-xl pl-9 pr-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500">
+              {% for landmark in landmarks %}
+              <option value="{{ landmark }}" {% if loop.index == 1 %}selected{% endif %}>{{ landmark }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+
+        <!-- Destination -->
+        <div class="mb-4">
+          <label class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">To Location (Destination)</label>
+          <div class="relative mt-1">
+            <span class="absolute left-3 top-2.5 text-rose-400">🔴</span>
+            <select id="dropoff-select" onchange="calculateFare()" class="w-full bg-slate-800 border border-slate-700 rounded-xl pl-9 pr-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500">
+              {% for landmark in landmarks %}
+              <option value="{{ landmark }}" {% if loop.index == 2 %}selected{% endif %}>{{ landmark }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+
+        <!-- 3 TYPES OF CABS (Required by Problem Statement) -->
+        <div class="mb-4">
+          <label class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2 block">Select Cab Tier</label>
+          <div class="grid grid-cols-3 gap-2">
+            
+            <!-- Classic -->
+            <button onclick="selectTier('Classic')" id="tier-Classic" class="tier-btn p-3 rounded-2xl border-2 border-amber-500 bg-amber-500/10 text-left transition relative">
+              <span class="text-2xl block mb-1">🚕</span>
+              <p class="font-bold text-xs text-white">Classic</p>
+              <p class="text-[10px] text-slate-400">Daily rides</p>
+              <p class="text-xs font-black text-amber-400 mt-1" id="price-Classic">₹145</p>
+            </button>
+
+            <!-- Blu -->
+            <button onclick="selectTier('Blu')" id="tier-Blu" class="tier-btn p-3 rounded-2xl border border-slate-800 bg-slate-800/60 hover:border-blue-500 text-left transition relative">
+              <span class="text-2xl block mb-1">⚡</span>
+              <p class="font-bold text-xs text-white">Blu</p>
+              <p class="text-[10px] text-blue-400">100% Electric</p>
+              <p class="text-xs font-black text-blue-400 mt-1" id="price-Blu">₹175</p>
+            </button>
+
+            <!-- Deluxe -->
+            <button onclick="selectTier('Deluxe')" id="tier-Deluxe" class="tier-btn p-3 rounded-2xl border border-slate-800 bg-slate-800/60 hover:border-purple-500 text-left transition relative">
+              <span class="text-2xl block mb-1">✨</span>
+              <p class="font-bold text-xs text-white">Deluxe</p>
+              <p class="text-[10px] text-purple-400">Premium</p>
+              <p class="text-xs font-black text-purple-400 mt-1" id="price-Deluxe">₹240</p>
+            </button>
+
+          </div>
+        </div>
+
+        <!-- Gemini AI Route & Traffic Insights -->
+        <div class="p-3 rounded-2xl bg-indigo-950/40 border border-indigo-800/50 mb-4 flex items-start gap-2.5">
+          <span class="text-base text-indigo-400">✨</span>
+          <div>
+            <p class="text-[10px] font-bold text-indigo-300 uppercase tracking-wide">Google Gemini AI Route Insight</p>
+            <p id="gemini-insight" class="text-xs text-slate-300 mt-0.5">Calculating optimal route through city traffic...</p>
+          </div>
+        </div>
+
+        <!-- Book Button -->
+        <button id="book-btn" onclick="bookCab()" class="w-full py-3.5 bg-gradient-to-r from-amber-500 via-orange-500 to-amber-500 text-slate-950 font-extrabold text-sm rounded-2xl shadow-xl hover:opacity-95 transition flex items-center justify-center gap-2">
+          <span>Book Namaste Cab (Cash Only)</span>
+          <span class="text-lg">&rarr;</span>
+        </button>
+
+      </div>
+
+      <!-- ACTIVE RIDE STATUS CARD -->
+      <div id="ride-status-card" class="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl hidden">
+        <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div class="flex items-center gap-2">
+            <span id="status-icon" class="text-xl">⏳</span>
+            <div>
+              <h3 id="status-heading" class="text-sm font-bold text-white">Searching for Cabs...</h3>
+              <p id="status-subtext" class="text-[11px] text-amber-400">Request forwarded to Admin Dashboard</p>
+            </div>
+          </div>
+          <span id="status-badge" class="px-2.5 py-1 text-[10px] font-bold rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/30">PENDING</span>
+        </div>
+
+        <!-- Driver Assigned Info (Shows when assigned) -->
+        <div id="driver-info" class="mt-4 p-3 rounded-2xl bg-slate-800/80 border border-slate-700 hidden">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center font-bold text-sm">👨‍✈️</div>
+              <div>
+                <p id="driver-name" class="font-bold text-xs text-white">Rajesh Kumar</p>
+                <p id="driver-car" class="text-[10px] text-slate-400">Maruti Swift Dzire • WB-02-AK-4412</p>
+              </div>
+            </div>
+            <div class="text-right">
+              <p class="text-xs font-bold text-amber-400">4.85 ★</p>
+              <p id="driver-eta" class="text-[10px] text-emerald-400">Arriving in 3m</p>
+            </div>
+          </div>
+          <!-- Real-Time Odometer -->
+          <div class="mt-3 pt-2 border-t border-slate-700 flex justify-between text-xs">
+            <span class="text-slate-400">Distance Tracked:</span>
+            <span id="live-distance" class="font-bold text-white mono">0.0 km</span>
+          </div>
+          <div class="flex justify-between text-xs mt-1">
+            <span class="text-slate-400">Total Cash Due:</span>
+            <span id="live-fare" class="font-bold text-amber-400 mono">₹145</span>
+          </div>
+        </div>
+
+        <!-- Reset Button -->
+        <button id="cancel-trip-btn" onclick="resetRide()" class="w-full mt-4 py-2 bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300 rounded-xl transition">
+          Cancel / Book Another Ride
+        </button>
+      </div>
+
+    </div>
+
+    <!-- RIGHT PANEL: Live Interactive Map -->
+    <div class="lg:col-span-7 flex flex-col gap-2 min-h-[480px]">
+      <div class="relative flex-1 bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-2xl p-2">
+        <div id="map"></div>
+
+        <!-- Map Overlay Badges -->
+        <div class="absolute top-4 left-4 z-20 flex items-center gap-2">
+          <div class="px-3 py-1.5 rounded-full glass text-xs text-slate-200 flex items-center gap-2 shadow">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span id="available-cabs-count">4 Available Cabs Nearby</span>
+          </div>
+        </div>
+
+        <!-- Map Legend -->
+        <div class="absolute bottom-4 right-4 z-20 glass px-3 py-2 rounded-2xl text-[11px] text-slate-300 flex items-center gap-3 shadow">
+          <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-400"></span> Classic</span>
+          <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-blue-400"></span> Blu</span>
+          <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-purple-400"></span> Deluxe</span>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <footer class="p-3 text-center text-xs text-slate-500 border-t border-slate-900">
+    Namaste Taxis • Built for DevFest 2026 • Powered by Google Cloud & Gemini AI
+  </footer>
+
+  <!-- SCRIPT LOGIC -->
+  <script>
+    let map, userMarker, routeLine, driverMarkers = {};
+    let selectedTier = 'Classic';
+    let currentBookingId = null;
+    let currentTripId = null;
+    let socket;
+
+    // Splash Dismiss
+    function dismissSplash() {
+      const splash = document.getElementById('splash-screen');
+      splash.classList.add('opacity-0', 'pointer-events-none');
+      setTimeout(() => splash.classList.add('hidden'), 700);
+    }
+    setTimeout(dismissSplash, 3500);
+
+    function showAuthModal() {
+      document.getElementById('auth-modal').classList.remove('hidden');
+    }
+
+    function handleAuth(e) {
+      e.preventDefault();
+      const name = document.getElementById('auth-name').value;
+      document.getElementById('user-display-name').innerText = name;
+      document.getElementById('auth-modal').classList.add('hidden');
+    }
+
+    function handleGoogleAuth() {
+      document.getElementById('user-display-name').innerText = "Arjun Mukherjee (Google Auth)";
+      document.getElementById('auth-modal').classList.add('hidden');
+    }
+
+    // Leaflet Custom Car Icons
+    function getCarIcon(tier) {
+      const colors = { Classic: '#f59e0b', Blu: '#3b82f6', Deluxe: '#a855f7' };
+      const color = colors[tier] || '#f59e0b';
+      return L.divIcon({
+        className: 'custom-car-icon',
+        html: `<div style="background:${color}; width:28px; height:28px; border-radius:50%; display:flex; align-items:center; justify-content:center; box-shadow:0 0 10px ${color}; border:2px solid white; font-size:14px;">🚕</div>`,
+        iconSize: [28, 28],
+        iconAnchor: [14, 14]
+      });
+    }
+
+    // Initialize Map
+    function initMap() {
+      map = L.map('map').setView([22.5726, 88.3639], 13);
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; OpenStreetMap contributors &copy; CARTO (Google Cloud Styled)',
+        maxZoom: 19
+      }).addTo(map);
+
+      // User Marker
+      userMarker = L.marker([22.5852, 88.3426], {
+        icon: L.divIcon({
+          className: 'user-pin',
+          html: `<div style="background:#10b981; width:22px; height:22px; border-radius:50%; border:3px solid white; box-shadow:0 0 12px #10b981;"></div>`,
+          iconSize: [22, 22]
+        })
+      }).addTo(map).bindPopup("<b>Your Location (Pickup)</b>");
+    }
+
+    function selectTier(tier) {
+      selectedTier = tier;
+      document.querySelectorAll('.tier-btn').forEach(btn => {
+        btn.classList.remove('border-amber-500', 'bg-amber-500/10');
+        btn.classList.add('border-slate-800');
+      });
+      const active = document.getElementById(`tier-${tier}`);
+      active.classList.add('border-amber-500', 'bg-amber-500/10');
+      active.classList.remove('border-slate-800');
+      calculateFare();
+    }
+
+    async function calculateFare() {
+      const pickup = document.getElementById('pickup-select').value;
+      const dropoff = document.getElementById('dropoff-select').value;
+
+      try {
+        const res = await fetch('/api/ai/fare-estimate', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ pickup_address: pickup, dropoff_address: dropoff, cab_type: selectedTier })
+        });
+        const data = await res.json();
+        document.getElementById(`price-${selectedTier}`).innerText = `₹${data.estimated_fare}`;
+        document.getElementById('gemini-insight').innerText = data.ai_insight || "Clear roads detected by Google Maps.";
+      } catch (err) {
+        console.warn(err);
+      }
+    }
+
+    async function bookCab() {
+      const pickup = document.getElementById('pickup-select').value;
+      const dropoff = document.getElementById('dropoff-select').value;
+      const name = document.getElementById('user-display-name').innerText;
+
+      document.getElementById('book-btn').disabled = true;
+      document.getElementById('book-btn').innerText = "Booking in progress...";
+
+      try {
+        const res = await fetch('/api/bookings', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            user_name: name,
+            user_phone: "+91 98300 11223",
+            pickup_address: pickup,
+            dropoff_address: dropoff,
+            cab_type: selectedTier
+          })
+        });
+        const booking = await res.json();
+        currentBookingId = booking.booking_id;
+
+        // Show Ride Status Card
+        document.getElementById('ride-status-card').classList.remove('hidden');
+        document.getElementById('status-heading').innerText = "Searching for Nearby Cabs...";
+        document.getElementById('status-subtext').innerText = "Dispatched to Admin Dashboard in Real Time";
+        document.getElementById('status-badge').innerText = "REQUESTED";
+      } catch (e) {
+        alert("Booking failed: " + e);
+        document.getElementById('book-btn').disabled = false;
+        document.getElementById('book-btn').innerText = "Book Namaste Cab (Cash Only)";
+      }
+    }
+
+    function resetRide() {
+      currentBookingId = null;
+      currentTripId = null;
+      document.getElementById('ride-status-card').classList.add('hidden');
+      document.getElementById('driver-info').classList.add('hidden');
+      document.getElementById('book-btn').disabled = false;
+      document.getElementById('book-btn').innerText = "Book Namaste Cab (Cash Only)";
+      if (routeLine) { map.removeLayer(routeLine); routeLine = null; }
+    }
+
+    // WebSocket Real-Time Listener
+    function setupWebSocket() {
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      socket = new WebSocket(`${protocol}//${window.location.host}/ws`);
+
+      socket.onmessage = (event) => {
+        const data = JSON.parse(event.data);
+
+        // Sync drivers on map
+        if (data.type === "INITIAL_SYNC" || data.type === "SIMULATION_RESET") {
+          updateDriversOnMap(data.drivers);
+        }
+
+        // Driver assigned to current booking
+        if (data.type === "DRIVER_ASSIGNED" || data.type === "AI_DISPATCH_COMPLETED") {
+          if (data.booking.booking_id === currentBookingId) {
+            currentTripId = data.trip.trip_id;
+            document.getElementById('status-heading').innerText = "Driver Assigned!";
+            document.getElementById('status-subtext').innerText = `${data.driver.name} is on the way`;
+            document.getElementById('status-badge').innerText = "ASSIGNED";
+            document.getElementById('status-badge').className = "px-2.5 py-1 text-[10px] font-bold rounded-full bg-blue-500/20 text-blue-400 border border-blue-500/30";
+
+            document.getElementById('driver-info').classList.remove('hidden');
+            document.getElementById('driver-name').innerText = data.driver.name;
+            document.getElementById('driver-car').innerText = `${data.driver.vehicle_model} • ${data.driver.vehicle_number}`;
+            document.getElementById('live-fare').innerText = `₹${data.trip.fare_amount}`;
+
+            // Draw route on map
+            if (data.trip.waypoints && data.trip.waypoints.length > 0) {
+              if (routeLine) map.removeLayer(routeLine);
+              routeLine = L.polyline(data.trip.waypoints, { color: '#f59e0b', weight: 4, dashArray: '6, 8' }).addTo(map);
+              map.fitBounds(routeLine.getBounds(), { padding: [40, 40] });
+            }
+          }
+        }
+
+        // Trip Started
+        if (data.type === "TRIP_STARTED" && data.trip.trip_id === currentTripId) {
+          document.getElementById('status-heading').innerText = "Trip In Progress";
+          document.getElementById('status-subtext').innerText = "Heading to destination...";
+          document.getElementById('status-badge').innerText = "ON TRIP";
+          document.getElementById('status-badge').className = "px-2.5 py-1 text-[10px] font-bold rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30";
+        }
+
+        // Trip Progress Movement
+        if (data.type === "TRIP_PROGRESS" && data.trip_id === currentTripId) {
+          document.getElementById('live-distance').innerText = `${(data.step * 0.4).toFixed(1)} km`;
+        }
+
+        // Trip Completed
+        if (data.type === "TRIP_COMPLETED" && data.trip.trip_id === currentTripId) {
+          document.getElementById('status-heading').innerText = "Trip Completed!";
+          document.getElementById('status-subtext').innerText = `Please pay Cash: ₹${data.cash_fare_inr}`;
+          document.getElementById('status-badge').innerText = "COMPLETED";
+          document.getElementById('status-badge').className = "px-2.5 py-1 text-[10px] font-bold rounded-full bg-purple-500/20 text-purple-400 border border-purple-500/30";
+          document.getElementById('live-fare').innerText = `₹${data.cash_fare_inr} (Cash Paid)`;
+        }
+      };
+
+      socket.onclose = () => setTimeout(setupWebSocket, 2000);
+    }
+
+    function updateDriversOnMap(drivers) {
+      if (!drivers) return;
+      let availableCount = 0;
+      drivers.forEach(d => {
+        if (d.status === "Available") availableCount++;
+        if (driverMarkers[d.driver_id]) {
+          driverMarkers[d.driver_id].setLatLng(d.coords);
+        } else {
+          const marker = L.marker(d.coords, { icon: getCarIcon(d.cab_type) }).addTo(map);
+          marker.bindPopup(`<b>${d.name}</b><br>${d.vehicle_model} (${d.cab_type})<br>Status: ${d.status}`);
+          driverMarkers[d.driver_id] = marker;
+        }
+      });
+      document.getElementById('available-cabs-count').innerText = `${availableCount} Available Cabs Nearby`;
+    }
+
+    window.onload = () => {
+      initMap();
+      setupWebSocket();
+      calculateFare();
+    };
+  </script>
+</body>
+</html>

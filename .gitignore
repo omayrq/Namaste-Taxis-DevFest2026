@@ -12,3 +12,4 @@ wheels/
 .env
 
 not_for_you/
+Data/bigquery_stream_buffer.json

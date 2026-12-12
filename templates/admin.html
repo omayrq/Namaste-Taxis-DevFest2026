@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Namaste Taxis - Admin Command & Dispatch Center | DevFest 2026</title>
+  <!-- Tailwind CSS & Google Fonts -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    body { font-family: 'Plus Jakarta Sans', sans-serif; }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+    #admin-map { height: 100%; min-height: 380px; width: 100%; border-radius: 1.25rem; z-index: 10; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col">
+
+  <!-- ================= ADMIN LOGIN MODAL ================= -->
+  <div id="admin-login-modal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl">
+      <div class="flex items-center gap-3 mb-4">
+        <div class="w-12 h-12 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center text-2xl font-bold">🛡️</div>
+        <div>
+          <h2 class="text-lg font-bold text-white">Admin Command Center</h2>
+          <p class="text-xs text-slate-400">Namaste Taxis Dispatch System</p>
+        </div>
+      </div>
+      <form onsubmit="handleAdminLogin(event)" class="space-y-3">
+        <div>
+          <label class="text-xs font-semibold text-slate-300">Admin Username</label>
+          <input id="admin-user" type="text" value="admin" required class="w-full mt-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-500">
+        </div>
+        <div>
+          <label class="text-xs font-semibold text-slate-300">Password</label>
+          <input id="admin-pass" type="password" value="admin123" required class="w-full mt-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-500">
+        </div>
+        <button type="submit" class="w-full mt-2 py-2.5 bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-bold rounded-xl text-sm shadow hover:opacity-95">
+          Authenticate & Enter Dispatch Console
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= TOP NAV BAR ================= -->
+  <header class="p-4 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between sticky top-0 z-30">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-500 to-orange-500 text-slate-950 flex items-center justify-center font-bold text-xl shadow">📡</div>
+      <div>
+        <h1 class="font-extrabold text-base text-white leading-tight">Namaste Taxis Dispatch Console</h1>
+        <p class="text-[10px] text-amber-400 font-medium flex items-center gap-1.5">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+          Google Cloud & BigQuery Real-Time Stream
+        </p>
+      </div>
+    </div>
+    <div class="flex items-center gap-3">
+      <button onclick="resetWholeDemo()" class="px-3 py-1.5 bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 rounded-xl text-xs font-bold transition">
+        Reset Demo State
+      </button>
+      <div class="text-xs text-right hidden sm:block">
+        <p class="font-bold text-slate-200">Admin: <span class="text-amber-400">Chief Dispatcher</span></p>
+        <p class="text-[10px] text-slate-400">DevFest 2026 Edition</p>
+      </div>
+    </div>
+  </header>
+
+  <!-- ================= STATS BAR (BigQuery Ingestion Stream) ================= -->
+  <div class="bg-slate-900/50 border-b border-slate-800/80 p-4">
+    <div class="max-w-7xl mx-auto grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div class="bg-slate-900 border border-slate-800 p-3 rounded-2xl">
+        <p class="text-[10px] text-slate-400 uppercase font-semibold">Active Bookings</p>
+        <p id="stat-active-bookings" class="text-xl font-bold text-amber-400 mono mt-0.5">0</p>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 p-3 rounded-2xl">
+        <p class="text-[10px] text-slate-400 uppercase font-semibold">Available Drivers</p>
+        <p id="stat-available-drivers" class="text-xl font-bold text-emerald-400 mono mt-0.5">4</p>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 p-3 rounded-2xl">
+        <p class="text-[10px] text-slate-400 uppercase font-semibold">BigQuery Stream Revenue</p>
+        <p id="stat-total-revenue" class="text-xl font-bold text-blue-400 mono mt-0.5">₹465.00</p>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 p-3 rounded-2xl">
+        <p class="text-[10px] text-slate-400 uppercase font-semibold">Total Completed Trips</p>
+        <p id="stat-completed-trips" class="text-xl font-bold text-purple-400 mono mt-0.5">2</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MAIN DISPATCH WORKSPACE ================= -->
+  <main class="flex-1 max-w-7xl w-full mx-auto p-4 space-y-6">
+
+    <!-- UPPER SECTION: Active Bookings & Radar Map -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      
+      <!-- Current Booking Requests (Problem Statement Requirement #2) -->
+      <div class="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl flex flex-col">
+        <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-800">
+          <div>
+            <h2 class="text-sm font-bold text-white flex items-center gap-2">
+              <span>📋</span> Current Booking Requests
+            </h2>
+            <p class="text-[11px] text-slate-400">Incoming passenger ride requests</p>
+          </div>
+          <span id="requests-badge" class="px-2.5 py-1 text-[10px] font-extrabold rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/30">0 PENDING</span>
+        </div>
+
+        <!-- Bookings Container -->
+        <div id="bookings-list" class="space-y-3 flex-1 overflow-y-auto max-h-[380px] pr-1">
+          <div id="no-bookings-msg" class="text-center py-10 text-slate-500 text-xs">
+            <span class="text-2xl block mb-2">🚖</span>
+            No pending ride requests at the moment.<br>
+            Book a ride from the Passenger App to see it stream here!
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Radar Map: Drivers & Users (Problem Statement Requirement #2) -->
+      <div class="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-3xl p-3 shadow-xl flex flex-col">
+        <div class="flex items-center justify-between mb-2 px-2">
+          <h2 class="text-xs font-bold text-slate-300 flex items-center gap-2">
+            <span>🗺️</span> Fleet Radar Map (Available Cabs Nearby User)
+          </h2>
+          <div class="flex items-center gap-2 text-[10px] text-slate-400">
+            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-400"></span> Classic</span>
+            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-blue-400"></span> Blu</span>
+            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-purple-400"></span> Deluxe</span>
+          </div>
+        </div>
+        <div class="flex-1 relative">
+          <div id="admin-map"></div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- LOWER SECTION: Fleet Status & Trip History (Problem Statement Requirement #3) -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      
+      <!-- Drivers List (Available & On-Trip) -->
+      <div class="lg:col-span-4 bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl">
+        <h2 class="text-sm font-bold text-white mb-3 flex items-center gap-2">
+          <span>🚕</span> Drivers Status Roster
+        </h2>
+        <div id="drivers-roster" class="space-y-2.5 max-h-[320px] overflow-y-auto">
+          {% for driver in drivers %}
+          <div class="p-3 bg-slate-800/60 rounded-2xl border border-slate-700/60 flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+              <span class="text-xl">
+                {% if driver.cab_type == 'Classic' %}🚕{% elif driver.cab_type == 'Blu' %}⚡{% else %}✨{% endif %}
+              </span>
+              <div>
+                <p class="text-xs font-bold text-white">{{ driver.name }}</p>
+                <p class="text-[10px] text-slate-400">{{ driver.vehicle_model }} ({{ driver.cab_type }})</p>
+              </div>
+            </div>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {% if driver.status == 'Available' %}bg-emerald-500/20 text-emerald-400 border border-emerald-500/30{% else %}bg-slate-700 text-slate-300{% endif %}">
+              {{ driver.status }}
+            </span>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <!-- Trip History with Filter by User and Driver (Required by Problem Statement #3) -->
+      <div class="lg:col-span-8 bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-800">
+          <div>
+            <h2 class="text-sm font-bold text-white flex items-center gap-2">
+              <span>📜</span> Trip History (All Rides)
+            </h2>
+            <p class="text-[11px] text-slate-400">Streamed to Google Cloud BigQuery Table</p>
+          </div>
+
+          <!-- Filters by User and Driver -->
+          <div class="flex items-center gap-2">
+            <input id="filter-user" oninput="applyFilters()" type="text" placeholder="Filter by User..." class="bg-slate-800 border border-slate-700 text-xs text-white rounded-xl px-2.5 py-1.5 focus:outline-none focus:border-amber-500">
+            <input id="filter-driver" oninput="applyFilters()" type="text" placeholder="Filter by Driver..." class="bg-slate-800 border border-slate-700 text-xs text-white rounded-xl px-2.5 py-1.5 focus:outline-none focus:border-amber-500">
+          </div>
+        </div>
+
+        <!-- History Table -->
+        <div class="overflow-x-auto max-h-[260px]">
+          <table class="w-full text-left text-xs text-slate-300">
+            <thead class="text-[10px] uppercase font-bold text-slate-400 bg-slate-800/80 sticky top-0">
+              <tr>
+                <th class="p-2.5 rounded-l-xl">Passenger</th>
+                <th class="p-2.5">Driver</th>
+                <th class="p-2.5">Cab Tier</th>
+                <th class="p-2.5">Route</th>
+                <th class="p-2.5">Distance</th>
+                <th class="p-2.5">Cash Paid</th>
+                <th class="p-2.5 rounded-r-xl">Status</th>
+              </tr>
+            </thead>
+            <tbody id="history-table-body" class="divide-y divide-slate-800/80">
+              <!-- Dynamically populated -->
+            </tbody>
+          </table>
+        </div>
+
+      </div>
+
+    </div>
+
+  </main>
+
+  <footer class="p-3 text-center text-xs text-slate-500 border-t border-slate-900">
+    Namaste Taxis Admin Dispatch • DevFest 2026 • Real-Time Fleet & BigQuery Sync
+  </footer>
+
+  <script>
+    let adminMap, adminDriverMarkers = {}, userPins = {};
+    let allHistory = [];
+    let driversState = [];
+    let bookingsState = [];
+    let socket;
+
+    function handleAdminLogin(e) {
+      e.preventDefault();
+      document.getElementById('admin-login-modal').classList.add('hidden');
+    }
+
+    function initAdminMap() {
+      adminMap = L.map('admin-map').setView([22.5726, 88.3639], 13);
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; CARTO &copy; OpenStreetMap',
+        maxZoom: 19
+      }).addTo(adminMap);
+    }
+
+    function renderDriversOnMap(drivers) {
+      if (!drivers) return;
+      driversState = drivers;
+      let availableCount = 0;
+
+      drivers.forEach(d => {
+        if (d.status === "Available") availableCount++;
+        const colors = { Classic: '#f59e0b', Blu: '#3b82f6', Deluxe: '#a855f7' };
+        const color = colors[d.cab_type] || '#f59e0b';
+
+        if (adminDriverMarkers[d.driver_id]) {
+          adminDriverMarkers[d.driver_id].setLatLng(d.coords);
+        } else {
+          const marker = L.marker(d.coords, {
+            icon: L.divIcon({
+              className: 'admin-car-pin',
+              html: `<div style="background:${color}; width:28px; height:28px; border-radius:50%; display:flex; align-items:center; justify-content:center; box-shadow:0 0 10px ${color}; border:2px solid white; font-size:14px;">🚕</div>`,
+              iconSize: [28, 28]
+            })
+          }).addTo(adminMap);
+          marker.bindPopup(`<b>${d.name}</b><br>${d.vehicle_model} (${d.cab_type})<br>Status: <strong>${d.status}</strong>`);
+          adminDriverMarkers[d.driver_id] = marker;
+        }
+      });
+      document.getElementById('stat-available-drivers').innerText = availableCount;
+    }
+
+    function renderBookingsList(bookings) {
+      bookingsState = bookings;
+      const container = document.getElementById('bookings-list');
+      const badge = document.getElementById('requests-badge');
+
+      const pending = bookings.filter(b => b.status === "REQUESTED");
+      badge.innerText = `${pending.length} PENDING`;
+      document.getElementById('stat-active-bookings').innerText = pending.length;
+
+      if (pending.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-10 text-slate-500 text-xs">
+            <span class="text-2xl block mb-2">🚖</span>
+            No pending ride requests at the moment.<br>
+            Book a ride from the Passenger App to see it stream here!
+          </div>`;
+        return;
+      }
+
+      container.innerHTML = pending.map(b => `
+        <div class="p-3.5 bg-slate-800/80 rounded-2xl border border-slate-700/80 space-y-2">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="text-base">👤</span>
+              <p class="font-bold text-xs text-white">${b.user_name} <span class="text-slate-400 font-normal">(${b.user_phone})</span></p>
+            </div>
+            <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/20 text-amber-400 border border-amber-500/30">
+              ${b.cab_type}
+            </span>
+          </div>
+          <div class="text-[11px] text-slate-300">
+            <p>🟢 <strong>From:</strong> ${b.pickup_address}</p>
+            <p class="mt-0.5">🔴 <strong>To:</strong> ${b.dropoff_address}</p>
+          </div>
+          <div class="flex items-center justify-between text-xs pt-1 border-t border-slate-700/60">
+            <span class="font-bold text-amber-400 mono">₹${b.estimated_fare} (${b.payment_mode})</span>
+            <span class="text-[10px] text-slate-400">${b.estimated_distance_km} km</span>
+          </div>
+
+          <!-- Assignment Controls -->
+          <div class="grid grid-cols-2 gap-2 pt-2">
+            <!-- Gemini AI Smart Dispatch Button -->
+            <button onclick="aiSmartDispatch('${b.booking_id}')" class="py-2 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold rounded-xl text-[11px] flex items-center justify-center gap-1 shadow">
+              <span>✨ Gemini AI Dispatch</span>
+            </button>
+            
+            <!-- Manual Dispatch Dropdown -->
+            <select onchange="manualAssign('${b.booking_id}', this.value)" class="bg-slate-700 border border-slate-600 text-[11px] text-white rounded-xl px-2 py-1 focus:outline-none">
+              <option value="">Manual Assign...</option>
+              ${driversState.filter(d => d.status === "Available").map(d => `
+                <option value="${d.driver_id}">${d.name} (${d.cab_type})</option>
+              `).join('')}
+            </select>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function aiSmartDispatch(bookingId) {
+      try {
+        const res = await fetch(`/api/ai/dispatch/${bookingId}`, { method: 'POST' });
+        const data = await res.json();
+        if (data.status === "ASSIGNED") {
+          alert(`✨ Google Gemini AI Dispatched!\n\nDriver: ${data.trip.driver_name}\nReasoning: ${data.ai_details.reasoning}`);
+        } else {
+          alert(data.reason || "Dispatch failed.");
+        }
+      } catch (err) {
+        alert("AI Dispatch Error: " + err);
+      }
+    }
+
+    async function manualAssign(bookingId, driverId) {
+      if (!driverId) return;
+      await fetch(`/api/bookings/${bookingId}/assign`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ driver_id: driverId })
+      });
+    }
+
+    function renderHistoryTable(records) {
+      const tbody = document.getElementById('history-table-body');
+      tbody.innerHTML = records.map(r => `
+        <tr class="hover:bg-slate-800/40 transition">
+          <td class="p-2.5 font-semibold text-white">${r.passenger_name}</td>
+          <td class="p-2.5">${r.driver_name}</td>
+          <td class="p-2.5">
+            <span class="px-2 py-0.5 rounded text-[10px] font-bold ${
+              r.cab_type === 'Classic' ? 'bg-amber-500/20 text-amber-400' :
+              r.cab_type === 'Blu' ? 'bg-blue-500/20 text-blue-400' : 'bg-purple-500/20 text-purple-400'
+            }">${r.cab_type}</span>
+          </td>
+          <td class="p-2.5 text-[11px] max-w-[200px] truncate" title="${r.pickup_address} -> ${r.dropoff_address}">
+            ${r.pickup_address.split(',')[0]} &rarr; ${r.dropoff_address.split(',')[0]}
+          </td>
+          <td class="p-2.5 mono">${r.distance_km} km</td>
+          <td class="p-2.5 font-bold text-amber-400 mono">₹${r.fare_amount} (Cash)</td>
+          <td class="p-2.5">
+            <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+              ${r.status}
+            </span>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function applyFilters() {
+      const u = document.getElementById('filter-user').value.toLowerCase();
+      const d = document.getElementById('filter-driver').value.toLowerCase();
+
+      const filtered = allHistory.filter(r => {
+        const matchU = !u || r.passenger_name.toLowerCase().includes(u);
+        const matchD = !d || r.driver_name.toLowerCase().includes(d);
+        return matchU && matchD;
+      });
+      renderHistoryTable(filtered);
+    }
+
+    async function refreshBigQueryAnalytics() {
+      try {
+        const res = await fetch('/api/analytics/bigquery');
+        const data = await res.json();
+        document.getElementById('stat-total-revenue').innerText = `₹${data.total_revenue_inr.toFixed(2)}`;
+        document.getElementById('stat-completed-trips').innerText = data.total_trips_streamed;
+      } catch (e) {
+        console.warn(e);
+      }
+    }
+
+    async function resetWholeDemo() {
+      if (confirm("Reset simulation to initial state?")) {
+        await fetch('/api/simulation/reset', { method: 'POST' });
+      }
+    }
+
+    function setupAdminWebSocket() {
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      socket = new WebSocket(`${protocol}//${window.location.host}/ws`);
+
+      socket.onmessage = (event) => {
+        const data = JSON.parse(event.data);
+
+        if (data.type === "INITIAL_SYNC" || data.type === "SIMULATION_RESET") {
+          renderDriversOnMap(data.drivers);
+          renderBookingsList(data.bookings);
+          allHistory = data.history || [];
+          renderHistoryTable(allHistory);
+          refreshBigQueryAnalytics();
+        }
+
+        if (data.type === "NEW_BOOKING_REQUEST") {
+          bookingsState.push(data.booking);
+          renderBookingsList(bookingsState);
+        }
+
+        if (data.type === "DRIVER_ASSIGNED" || data.type === "AI_DISPATCH_COMPLETED") {
+          bookingsState = bookingsState.filter(b => b.booking_id !== data.booking.booking_id);
+          renderBookingsList(bookingsState);
+          // update driver status
+          const drv = driversState.find(d => d.driver_id === data.driver.driver_id);
+          if (drv) drv.status = "On Trip";
+          renderDriversOnMap(driversState);
+        }
+
+        if (data.type === "DRIVER_STATUS_CHANGED") {
+          const drv = driversState.find(d => d.driver_id === data.driver_id);
+          if (drv) drv.status = data.status;
+          renderDriversOnMap(driversState);
+        }
+
+        if (data.type === "TRIP_COMPLETED") {
+          allHistory.unshift(data.trip);
+          renderHistoryTable(allHistory);
+          const drv = driversState.find(d => d.driver_id === data.trip.driver_id);
+          if (drv) drv.status = "Available";
+          renderDriversOnMap(driversState);
+          refreshBigQueryAnalytics();
+        }
+      };
+
+      socket.onclose = () => setTimeout(setupAdminWebSocket, 2000);
+    }
+
+    window.onload = () => {
+      initAdminMap();
+      setupAdminWebSocket();
+      refreshBigQueryAnalytics();
+    };
+  </script>
+</body>
+</html>

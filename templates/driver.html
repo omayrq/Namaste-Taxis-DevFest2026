@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Namaste Taxis - Driver App | DevFest 2026</title>
+  <!-- Tailwind CSS & Google Fonts -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    body { font-family: 'Plus Jakarta Sans', sans-serif; }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+    .glass { background: rgba(15, 23, 42, 0.9); backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,0.1); }
+    #driver-map { height: 260px; width: 100%; border-radius: 1.25rem; z-index: 10; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col justify-between overflow-x-hidden">
+
+  <!-- ================= DRIVER SPLASH SCREEN ================= -->
+  <div id="driver-splash" class="fixed inset-0 z-50 bg-gradient-to-br from-slate-950 via-slate-900 to-amber-950 flex flex-col items-center justify-between p-8 transition-opacity duration-700">
+    <div class="flex-1 flex flex-col items-center justify-center text-center">
+      <div class="w-24 h-24 rounded-3xl bg-gradient-to-tr from-amber-500 to-yellow-400 flex items-center justify-center shadow-2xl mb-6 text-5xl">
+        👨‍✈️
+      </div>
+      <h1 class="text-3xl font-black text-white mb-2">Namaste Driver Partner</h1>
+      <p class="text-amber-400 font-semibold text-xs tracking-wider uppercase">Driver Companion App</p>
+    </div>
+
+    <div class="w-full max-w-sm bg-slate-900/90 rounded-2xl p-4 border border-slate-800 text-center">
+      <div class="flex justify-between items-center text-xs text-slate-400 mb-2 pb-2 border-b border-slate-800">
+        <span>Version: <strong class="text-slate-200">v2.0.0-DevFest</strong></span>
+        <span>Developer: <strong class="text-amber-400">Omayr (@omayrq)</strong></span>
+      </div>
+      <p class="text-[11px] text-slate-400 mb-3">Google DevFest 2026 Vibe Coding Hackathon</p>
+      <button onclick="dismissDriverSplash()" class="w-full py-2.5 bg-gradient-to-r from-amber-500 to-yellow-400 text-slate-950 font-bold rounded-xl text-sm shadow transition">
+        Enter Driver Dashboard &rarr;
+      </button>
+    </div>
+  </div>
+
+  <!-- ================= DRIVER LOGIN MODAL ================= -->
+  <div id="driver-login-modal" class="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl">
+      <div class="flex items-center gap-3 mb-4">
+        <span class="text-3xl">🔑</span>
+        <div>
+          <h2 class="text-xl font-bold text-white">Driver Partner Login</h2>
+          <p class="text-xs text-slate-400">Enter your assigned driver credentials</p>
+        </div>
+      </div>
+      <form onsubmit="handleDriverLogin(event)" class="space-y-3">
+        <div>
+          <label class="text-xs font-semibold text-slate-300">Select Driver Profile</label>
+          <select id="login-driver-select" onchange="populateCredentials()" class="w-full mt-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-500">
+            {% for driver in drivers %}
+            <option value="{{ driver.driver_id }}" data-username="{{ driver.username }}" data-name="{{ driver.name }}" data-cab="{{ driver.cab_type }}" data-car="{{ driver.vehicle_model }}" data-phone="{{ driver.phone }}" data-rating="{{ driver.rating }}">
+              {{ driver.name }} ({{ driver.cab_type }} - {{ driver.vehicle_model }})
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="text-xs font-semibold text-slate-300">Username</label>
+          <input id="login-username" type="text" value="rajesh_driver" required class="w-full mt-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-500">
+        </div>
+        <div>
+          <label class="text-xs font-semibold text-slate-300">Password</label>
+          <input id="login-password" type="password" value="password123" required class="w-full mt-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-500">
+        </div>
+        <button type="submit" class="w-full mt-2 py-3 bg-gradient-to-r from-amber-500 to-yellow-400 text-slate-950 font-bold rounded-xl text-sm shadow hover:opacity-95">
+          Sign In to Driver Partner
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= TOP NAV BAR ================= -->
+  <header class="p-4 bg-slate-900/80 border-b border-slate-800 flex items-center justify-between sticky top-0 z-30">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center font-bold text-xl shadow">👨‍✈️</div>
+      <div>
+        <h1 id="top-driver-name" class="font-extrabold text-base text-white leading-tight">Rajesh Kumar</h1>
+        <p id="top-driver-car" class="text-[10px] text-amber-400">Classic • Maruti Swift Dzire</p>
+      </div>
+    </div>
+    
+    <!-- Status Toggle (Available / Not available) -->
+    <div class="flex items-center gap-3">
+      <button onclick="toggleDutyStatus()" id="duty-btn" class="px-3.5 py-1.5 rounded-full text-xs font-bold transition flex items-center gap-2 bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
+        <span id="duty-indicator" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span id="duty-text">Available</span>
+      </button>
+      <button onclick="showLoginModal()" class="text-xs text-slate-400 hover:text-white px-2 py-1 bg-slate-800 rounded-lg">Switch</button>
+    </div>
+  </header>
+
+  <!-- ================= MAIN DRIVER VIEW ================= -->
+  <main class="flex-1 max-w-4xl w-full mx-auto p-4 flex flex-col gap-4">
+
+    <!-- Mini GPS Route Map -->
+    <div class="bg-slate-900 border border-slate-800 rounded-3xl p-3 shadow-xl">
+      <div id="driver-map"></div>
+    </div>
+
+    <!-- ASSIGNED TRIP CARD -->
+    <div id="trip-card" class="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-2xl">
+      
+      <!-- No active trip state -->
+      <div id="no-trip-state" class="text-center py-8">
+        <div class="w-16 h-16 rounded-full bg-slate-800 flex items-center justify-center mx-auto text-3xl mb-3">📡</div>
+        <h3 class="text-base font-bold text-white">Waiting for Next Ride Request</h3>
+        <p class="text-xs text-slate-400 mt-1">Keep your status set to <strong class="text-emerald-400">Available</strong> to receive incoming trips from Admin.</p>
+        <div class="mt-4 inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-800 text-[11px] text-slate-300">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span> GPS Telemetry Streaming Live
+        </div>
+      </div>
+
+      <!-- Active Assigned Trip Details -->
+      <div id="active-trip-details" class="hidden space-y-4">
+        
+        <!-- Header with Buzzer -->
+        <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div class="flex items-center gap-2">
+            <span class="text-2xl animate-bounce">🚨</span>
+            <div>
+              <p class="text-[10px] uppercase font-bold tracking-wider text-amber-400">Assigned Trip</p>
+              <h3 id="trip-passenger-name" class="text-base font-bold text-white">Arjun Roy</h3>
+            </div>
+          </div>
+          <span id="trip-status-pill" class="px-3 py-1 rounded-full text-xs font-extrabold bg-blue-500/20 text-blue-400 border border-blue-500/40">ASSIGNED</span>
+        </div>
+
+        <!-- Passenger Info & Address -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 bg-slate-800/60 rounded-2xl border border-slate-700/60 text-xs">
+          <div>
+            <p class="text-slate-400 text-[11px]">Passenger Phone</p>
+            <p id="trip-passenger-phone" class="font-bold text-slate-200 mt-0.5">+91 98765 43210</p>
+          </div>
+          <div>
+            <p class="text-slate-400 text-[11px]">Estimated Cash Fare</p>
+            <p id="trip-est-fare" class="font-bold text-amber-400 mt-0.5 mono text-sm">₹145 (Cash Only)</p>
+          </div>
+          <div class="sm:col-span-2 pt-2 border-t border-slate-700/60">
+            <p class="text-emerald-400 text-[11px] font-semibold">🟢 Pickup Location</p>
+            <p id="trip-pickup-addr" class="font-medium text-slate-200 mt-0.5">Howrah Railway Station</p>
+          </div>
+          <div class="sm:col-span-2">
+            <p class="text-rose-400 text-[11px] font-semibold">🔴 Dropoff Destination</p>
+            <p id="trip-dropoff-addr" class="font-medium text-slate-200 mt-0.5">Park Street, Kolkata</p>
+          </div>
+        </div>
+
+        <!-- Distance & GPS Tracking Box (Required by Problem Statement) -->
+        <div class="p-4 bg-slate-950 rounded-2xl border border-slate-800 flex items-center justify-between">
+          <div>
+            <p class="text-[10px] text-slate-400 uppercase tracking-wider">Live Trip Distance</p>
+            <p id="tracked-distance" class="text-2xl font-black text-white mono mt-0.5">0.0 <span class="text-xs text-slate-400 font-normal">km</span></p>
+          </div>
+          <div class="text-right">
+            <p class="text-[10px] text-slate-400 uppercase tracking-wider">Payment Mode</p>
+            <p class="text-xs font-bold text-emerald-400 px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 inline-block mt-0.5">Cash Only</p>
+          </div>
+        </div>
+
+        <!-- Action Buttons: Accept / Start / End Trip -->
+        <div class="pt-2">
+          <!-- Step 1: Accept -->
+          <button id="accept-trip-btn" onclick="acceptTrip()" class="w-full py-3.5 bg-gradient-to-r from-blue-500 to-indigo-600 text-white font-bold rounded-2xl text-sm shadow hover:opacity-95 transition">
+            Accept Assigned Trip &rarr;
+          </button>
+
+          <!-- Step 2: Start Trip -->
+          <button id="start-trip-btn" onclick="startTrip()" class="w-full py-3.5 bg-gradient-to-r from-emerald-500 to-teal-600 text-slate-950 font-extrabold rounded-2xl text-sm shadow hover:opacity-95 transition hidden">
+            Start Trip (Begin Distance Tracking) &rarr;
+          </button>
+
+          <!-- Step 3: End Trip -->
+          <button id="end-trip-btn" onclick="endTrip()" class="w-full py-3.5 bg-gradient-to-r from-rose-500 to-amber-500 text-white font-extrabold rounded-2xl text-sm shadow hover:opacity-95 transition hidden">
+            End Trip & Collect Cash Payment
+          </button>
+        </div>
+
+      </div>
+
+    </div>
+
+    <!-- CASH PAYMENT SUMMARY MODAL -->
+    <div id="cash-modal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+      <div class="w-full max-w-sm bg-slate-900 border border-amber-500/40 rounded-3xl p-6 text-center shadow-2xl">
+        <div class="w-16 h-16 rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center mx-auto text-3xl mb-3">💵</div>
+        <h3 class="text-xl font-black text-white">Collect Cash Payment</h3>
+        <p class="text-xs text-slate-400 mt-1">Trip completed successfully</p>
+
+        <div class="my-5 p-4 rounded-2xl bg-slate-800/80 border border-slate-700">
+          <p class="text-xs text-slate-400">Total Cash Due</p>
+          <p id="modal-cash-amount" class="text-3xl font-black text-amber-400 mono mt-1">₹145</p>
+          <p class="text-[11px] text-emerald-400 mt-1">Mode: <strong>Cash Only</strong></p>
+        </div>
+
+        <button onclick="dismissCashModal()" class="w-full py-3 bg-gradient-to-r from-amber-500 to-yellow-400 text-slate-950 font-bold rounded-xl text-sm shadow transition">
+          Confirm Cash Received & Complete
+        </button>
+      </div>
+    </div>
+
+  </main>
+
+  <footer class="p-3 text-center text-xs text-slate-500 border-t border-slate-900">
+    Namaste Taxis Driver Companion • DevFest 2026
+  </footer>
+
+  <script>
+    let driverMap, driverMarker, driverRouteLine;
+    let currentDriverId = "drv-001";
+    let isAvailable = true;
+    let activeTrip = null;
+    let tripSimulationInterval = null;
+    let socket;
+
+    function dismissDriverSplash() {
+      const splash = document.getElementById('driver-splash');
+      splash.classList.add('opacity-0', 'pointer-events-none');
+      setTimeout(() => splash.classList.add('hidden'), 700);
+    }
+    setTimeout(dismissDriverSplash, 3000);
+
+    function showLoginModal() {
+      document.getElementById('driver-login-modal').classList.remove('hidden');
+    }
+
+    function populateCredentials() {
+      const sel = document.getElementById('login-driver-select');
+      const opt = sel.options[sel.selectedIndex];
+      document.getElementById('login-username').value = opt.getAttribute('data-username');
+    }
+
+    function handleDriverLogin(e) {
+      e.preventDefault();
+      const sel = document.getElementById('login-driver-select');
+      const opt = sel.options[sel.selectedIndex];
+      currentDriverId = opt.value;
+      document.getElementById('top-driver-name').innerText = opt.getAttribute('data-name');
+      document.getElementById('top-driver-car').innerText = `${opt.getAttribute('data-cab')} • ${opt.getAttribute('data-car')}`;
+      document.getElementById('driver-login-modal').classList.add('hidden');
+    }
+
+    async function toggleDutyStatus() {
+      isAvailable = !isAvailable;
+      const statusStr = isAvailable ? "Available" : "Not available";
+
+      const btn = document.getElementById('duty-btn');
+      const ind = document.getElementById('duty-indicator');
+      const txt = document.getElementById('duty-text');
+
+      if (isAvailable) {
+        btn.className = "px-3.5 py-1.5 rounded-full text-xs font-bold transition flex items-center gap-2 bg-emerald-500/20 text-emerald-400 border border-emerald-500/40";
+        ind.className = "w-2 h-2 rounded-full bg-emerald-400 animate-pulse";
+        txt.innerText = "Available";
+      } else {
+        btn.className = "px-3.5 py-1.5 rounded-full text-xs font-bold transition flex items-center gap-2 bg-rose-500/20 text-rose-400 border border-rose-500/40";
+        ind.className = "w-2 h-2 rounded-full bg-rose-400";
+        txt.innerText = "Not available";
+      }
+
+      await fetch(`/api/drivers/${currentDriverId}/status`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ status: statusStr })
+      });
+    }
+
+    function initDriverMap() {
+      driverMap = L.map('driver-map').setView([22.5742, 88.3685], 14);
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; CARTO &copy; OpenStreetMap',
+        maxZoom: 19
+      }).addTo(driverMap);
+
+      driverMarker = L.marker([22.5742, 88.3685], {
+        icon: L.divIcon({
+          className: 'driver-car',
+          html: `<div style="background:#f59e0b; width:30px; height:30px; border-radius:50%; display:flex; align-items:center; justify-content:center; box-shadow:0 0 14px #f59e0b; border:2px solid white; font-size:16px;">🚕</div>`,
+          iconSize: [30, 30]
+        })
+      }).addTo(driverMap);
+    }
+
+    function renderAssignedTrip(trip) {
+      activeTrip = trip;
+      document.getElementById('no-trip-state').classList.add('hidden');
+      document.getElementById('active-trip-details').classList.remove('hidden');
+
+      document.getElementById('trip-passenger-name').innerText = trip.passenger_name;
+      document.getElementById('trip-passenger-phone').innerText = trip.passenger_phone;
+      document.getElementById('trip-est-fare').innerText = `₹${trip.fare_amount} (Cash Only)`;
+      document.getElementById('trip-pickup-addr').innerText = trip.pickup_address;
+      document.getElementById('trip-dropoff-addr').innerText = trip.dropoff_address;
+      document.getElementById('tracked-distance').innerText = "0.0 km";
+
+      document.getElementById('accept-trip-btn').classList.remove('hidden');
+      document.getElementById('start-trip-btn').classList.add('hidden');
+      document.getElementById('end-trip-btn').classList.add('hidden');
+
+      // Draw route on driver map
+      if (trip.waypoints && trip.waypoints.length > 0) {
+        if (driverRouteLine) driverMap.removeLayer(driverRouteLine);
+        driverRouteLine = L.polyline(trip.waypoints, { color: '#f59e0b', weight: 4 }).addTo(driverMap);
+        driverMap.fitBounds(driverRouteLine.getBounds(), { padding: [30, 30] });
+      }
+    }
+
+    async function acceptTrip() {
+      if (!activeTrip) return;
+      await fetch(`/api/trips/${activeTrip.trip_id}/accept`, { method: 'POST' });
+      document.getElementById('trip-status-pill').innerText = "ACCEPTED";
+      document.getElementById('accept-trip-btn').classList.add('hidden');
+      document.getElementById('start-trip-btn').classList.remove('hidden');
+    }
+
+    async function startTrip() {
+      if (!activeTrip) return;
+      await fetch(`/api/trips/${activeTrip.trip_id}/start`, { method: 'POST' });
+      document.getElementById('trip-status-pill').innerText = "IN PROGRESS";
+      document.getElementById('trip-status-pill').className = "px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-500/20 text-emerald-400 border border-emerald-500/40";
+      document.getElementById('start-trip-btn').classList.add('hidden');
+      document.getElementById('end-trip-btn').classList.remove('hidden');
+
+      // Start simulated GPS distance tracker
+      let step = 0;
+      const waypoints = activeTrip.waypoints || [];
+      const totalKm = activeTrip.distance_km || 4.2;
+
+      tripSimulationInterval = setInterval(async () => {
+        step++;
+        if (step < waypoints.length) {
+          const currentPoint = waypoints[step];
+          driverMarker.setLatLng(currentPoint);
+          driverMap.panTo(currentPoint);
+          const currentKm = ((step / waypoints.length) * totalKm).toFixed(1);
+          document.getElementById('tracked-distance').innerText = `${currentKm} km`;
+
+          // Notify backend of step progress
+          await fetch(`/api/trips/${activeTrip.trip_id}/step?step=${step}`, { method: 'POST' });
+        } else {
+          clearInterval(tripSimulationInterval);
+          document.getElementById('tracked-distance').innerText = `${totalKm} km`;
+        }
+      }, 1200);
+    }
+
+    async function endTrip() {
+      if (!activeTrip) return;
+      if (tripSimulationInterval) clearInterval(tripSimulationInterval);
+
+      await fetch(`/api/trips/${activeTrip.trip_id}/end`, { method: 'POST' });
+      
+      // Show Cash Payment Modal (Cash Only)
+      document.getElementById('modal-cash-amount').innerText = `₹${activeTrip.fare_amount}`;
+      document.getElementById('cash-modal').classList.remove('hidden');
+    }
+
+    function dismissCashModal() {
+      document.getElementById('cash-modal').classList.add('hidden');
+      document.getElementById('active-trip-details').classList.add('hidden');
+      document.getElementById('no-trip-state').classList.remove('hidden');
+      activeTrip = null;
+      if (driverRouteLine) { driverMap.removeLayer(driverRouteLine); driverRouteLine = null; }
+    }
+
+    function setupDriverWebSocket() {
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      socket = new WebSocket(`${protocol}//${window.location.host}/ws`);
+
+      socket.onmessage = (event) => {
+        const data = JSON.parse(event.data);
+
+        // Check if assigned to this driver
+        if (data.type === "DRIVER_ASSIGNED" || data.type === "AI_DISPATCH_COMPLETED") {
+          if (data.trip.driver_id === currentDriverId) {
+            renderAssignedTrip(data.trip);
+          }
+        }
+
+        if (data.type === "SIMULATION_RESET") {
+          dismissCashModal();
+        }
+      };
+
+      socket.onclose = () => setTimeout(setupDriverWebSocket, 2000);
+    }
+
+    window.onload = () => {
+      initDriverMap();
+      setupDriverWebSocket();
+    };
+  </script>
+</body>
+</html>
